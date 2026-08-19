@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../models/course.dart';
+import 'deep_content_builder.dart';
 
 class CourseRepository {
   CourseRepository._(this.courses);
@@ -33,77 +34,42 @@ class CourseRepository {
     for (final course in courses) {
       final descriptor = course.descriptor;
       if (matches(descriptor.title) || matches(descriptor.hero) || matches(descriptor.heroText)) {
-        hits.add(SearchHit(
-          courseId: descriptor.id,
-          type: 'Curso',
-          title: descriptor.title,
-          subtitle: descriptor.hero,
-        ));
+        hits.add(SearchHit(courseId: descriptor.id, type: 'Curso', title: descriptor.title, subtitle: descriptor.hero));
       }
 
       for (final lesson in course.lessons) {
         final searchable = <dynamic>[
-          lesson['id'],
-          lesson['title'],
-          lesson['intro'],
-          lesson['difficulty'],
+          lesson['id'], lesson['title'], lesson['intro'], lesson['difficulty'],
           ...(lesson['tags'] as List<dynamic>? ?? const []),
           ...(lesson['objectives'] as List<dynamic>? ?? const []),
           ...(lesson['flow'] as List<dynamic>? ?? const []),
-          for (final section in (lesson['sections'] as List<dynamic>? ?? const [])) ...[
-            (section as Map)['title'],
-            section['body'],
-          ],
-          for (final command in (lesson['commands'] as List<dynamic>? ?? const [])) ...[
-            (command as Map)['cmd'],
-            command['explain'],
-          ],
+          for (final section in (lesson['sections'] as List<dynamic>? ?? const [])) ...[(section as Map)['title'], section['body']],
+          for (final command in (lesson['commands'] as List<dynamic>? ?? const [])) ...[(command as Map)['cmd'], command['explain']],
+          ..._collectText(lesson['deep']),
         ];
         if (searchable.any(matches)) {
-          hits.add(SearchHit(
-            courseId: descriptor.id,
-            type: 'Aula',
-            title: '${lesson['id']} · ${lesson['title']}',
-            subtitle: descriptor.shortTitle,
-            lessonId: lesson['id']?.toString(),
-          ));
+          hits.add(SearchHit(courseId: descriptor.id, type: 'Aula', title: '${lesson['id']} · ${lesson['title']}', subtitle: descriptor.shortTitle, lessonId: lesson['id']?.toString()));
         }
       }
 
       for (final reference in course.references) {
         if ([reference['term'], reference['detail'], reference['example'], reference['category']].any(matches)) {
-          hits.add(SearchHit(
-            courseId: descriptor.id,
-            type: 'Cheatsheet',
-            title: reference['term']?.toString() ?? 'Referência',
-            subtitle: '${reference['category'] ?? ''} · ${reference['detail'] ?? ''}',
-          ));
+          hits.add(SearchHit(courseId: descriptor.id, type: 'Cheatsheet', title: reference['term']?.toString() ?? 'Referência', subtitle: '${reference['category'] ?? ''} · ${reference['detail'] ?? ''}'));
         }
       }
 
       for (final entry in course.terminalCommands.entries) {
         if (matches(entry.key) || matches(entry.value)) {
-          hits.add(SearchHit(
-            courseId: descriptor.id,
-            type: 'CLI',
-            title: entry.key,
-            subtitle: entry.value.split('\n').first,
-          ));
+          hits.add(SearchHit(courseId: descriptor.id, type: 'CLI', title: entry.key, subtitle: entry.value.split('\n').first));
         }
       }
 
       for (final ticket in course.tickets) {
         if ([ticket['id'], ticket['title'], ticket['description'], ticket['explanation']].any(matches)) {
-          hits.add(SearchHit(
-            courseId: descriptor.id,
-            type: 'Ticket',
-            title: '${ticket['id']} · ${ticket['title']}',
-            subtitle: '${ticket['level']} · ${ticket['priority']}',
-          ));
+          hits.add(SearchHit(courseId: descriptor.id, type: 'Ticket', title: '${ticket['id']} · ${ticket['title']}', subtitle: '${ticket['level']} · ${ticket['priority']}'));
         }
       }
     }
-
     return hits.take(80).toList();
   }
 
@@ -113,12 +79,12 @@ class CourseRepository {
     for (var i = 1; i <= 3; i++) {
       modules.add(await _singleMap('$base/curriculum_$i.json'));
     }
+    DeepContentBuilder.apply(id, modules);
+
     final quizzesRaw = await _map('$base/quizzes.json');
     final quizzes = <String, List<Map<String, dynamic>>>{};
     for (final entry in quizzesRaw.entries) {
-      quizzes[entry.key] = (entry.value as List<dynamic>)
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList();
+      quizzes[entry.key] = (entry.value as List<dynamic>).map((item) => Map<String, dynamic>.from(item as Map)).toList();
     }
 
     if (id == 'it_ops') {
@@ -126,14 +92,7 @@ class CourseRepository {
       final commandsRaw = await _map('$base/terminalCommands.json');
       final commands = commandsRaw.map((key, value) => MapEntry(key, value.toString()));
       final tickets = await _list('$base/tickets.json');
-      return CourseData(
-        descriptor: _itOpsDescriptor,
-        modules: modules,
-        quizzes: quizzes,
-        references: runbooks,
-        terminalCommands: commands,
-        tickets: tickets,
-      );
+      return CourseData(descriptor: _itOpsDescriptor, modules: modules, quizzes: quizzes, references: runbooks, terminalCommands: commands, tickets: tickets);
     }
 
     final config = await _map('$base/config.json');
@@ -158,11 +117,25 @@ class CourseRepository {
     );
   }
 
+  static List<String> _collectText(dynamic value) {
+    final out = <String>[];
+    void visit(dynamic node) {
+      if (node == null) return;
+      if (node is String || node is num || node is bool) {
+        out.add(node.toString());
+      } else if (node is Map) {
+        for (final entry in node.entries) { visit(entry.key); visit(entry.value); }
+      } else if (node is Iterable) {
+        for (final item in node) { visit(item); }
+      }
+    }
+    visit(value);
+    return out;
+  }
+
   static Future<List<Map<String, dynamic>>> _list(String asset) async {
     final raw = await rootBundle.loadString(asset);
-    return (jsonDecode(raw) as List<dynamic>)
-        .map((item) => Map<String, dynamic>.from(item as Map))
-        .toList();
+    return (jsonDecode(raw) as List<dynamic>).map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
   static Future<Map<String, dynamic>> _singleMap(String asset) async {
@@ -179,9 +152,7 @@ class CourseRepository {
     const withAccent = 'áàâãäéèêëíìîïóòôõöúùûüç';
     const withoutAccent = 'aaaaaeeeeiiiiooooouuuuc';
     var out = value.toLowerCase();
-    for (var i = 0; i < withAccent.length; i++) {
-      out = out.replaceAll(withAccent[i], withoutAccent[i]);
-    }
+    for (var i = 0; i < withAccent.length; i++) { out = out.replaceAll(withAccent[i], withoutAccent[i]); }
     return out;
   }
 }

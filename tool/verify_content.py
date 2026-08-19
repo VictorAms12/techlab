@@ -14,16 +14,15 @@ EXPECTED = {
 
 for course, expected in EXPECTED.items():
     base = DATA / course
-    curriculum = [json.loads((base / f'curriculum_{i}.json').read_text(encoding='utf-8')) for i in range(1, 4)]
+    split = [base / f'curriculum_{i}.json' for i in range(1, 4)]
+    if all(path.exists() for path in split):
+        curriculum = [json.loads(path.read_text(encoding='utf-8')) for path in split]
+    else:
+        curriculum = json.loads((base / 'curriculum.json').read_text(encoding='utf-8'))
     quizzes = json.loads((base / 'quizzes.json').read_text(encoding='utf-8'))
     reference_name = 'runbooks.json' if course == 'it_ops' else 'references.json'
     references = json.loads((base / reference_name).read_text(encoding='utf-8'))
-    actual = {
-        'modules': len(curriculum),
-        'lessons': sum(len(m['lessons']) for m in curriculum),
-        'quiz_questions': sum(len(items) for items in quizzes.values()),
-        'references': len(references),
-    }
+    actual = {'modules': len(curriculum), 'lessons': sum(len(m['lessons']) for m in curriculum), 'quiz_questions': sum(len(items) for items in quizzes.values()), 'references': len(references)}
     if course == 'it_ops':
         actual['tickets'] = len(json.loads((base / 'tickets.json').read_text(encoding='utf-8')))
         actual['terminal_commands'] = len(json.loads((base / 'terminalCommands.json').read_text(encoding='utf-8')))
