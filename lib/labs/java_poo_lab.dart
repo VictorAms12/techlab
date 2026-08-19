@@ -174,11 +174,17 @@ class _CollectionLabState extends State<_CollectionLab> {
   String kind = 'list';
 
   dynamic get output {
-    final values = input.text.split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
+    final List<String> values = input.text
+        .split(',')
+        .map((String x) => x.trim())
+        .where((String x) => x.isNotEmpty)
+        .toList();
     if (kind == 'set') return values.toSet().toList();
     if (kind == 'map') {
       final counts = <String, int>{};
-      for (final x in values) counts[x] = (counts[x] ?? 0) + 1;
+      for (final String x in values) {
+        counts[x] = (counts[x] ?? 0) + 1;
+      }
       return counts.entries.map((e) => '${e.key}=${e.value}').toList();
     }
     return values;
@@ -226,11 +232,15 @@ class _StreamLabState extends State<_StreamLab> {
 
   @override
   Widget build(BuildContext context) {
-    final nums = data.text.split(',').map((x) => int.tryParse(x.trim())).whereType<int>().toList();
-    final threshold = int.tryParse(min.text) ?? 10;
-    final filtered = nums.where((n) => n >= threshold).toList();
-    final mapped = filtered.map((n) => n * 2).toList();
-    final total = mapped.fold<int>(0, (sum, n) => sum + n);
+    final List<int> nums = data.text
+        .split(',')
+        .map((String x) => int.tryParse(x.trim()))
+        .whereType<int>()
+        .toList();
+    final int threshold = int.tryParse(min.text) ?? 10;
+    final List<int> filtered = nums.where((int n) => n >= threshold).toList();
+    final List<int> mapped = filtered.map<int>((int n) => n * 2).toList();
+    final int total = mapped.fold<int>(0, (int sum, int n) => sum + n);
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Kicker('filter → map → reduce'),
