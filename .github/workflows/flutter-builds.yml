@@ -1,0 +1,186 @@
+name: Flutter CI & Builds
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_CHANNEL: stable
+
+jobs:
+  quality:
+    name: Quality & Content Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+      - name: Prepare Flutter web runner
+        run: ./tool/ci_prepare.sh web
+      - name: Verify migrated course content
+        run: python3 tool/verify_content.py
+      - name: Analyze Dart code
+        run: flutter analyze
+      - name: Run tests
+        run: flutter test
+
+  android:
+    name: Android APK & AAB
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+      - name: Prepare Android runner
+        run: ./tool/ci_prepare.sh android
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Build release App Bundle
+        run: flutter build appbundle --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: techlab-academy-android
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+
+  web:
+    name: Web
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+      - name: Prepare Web runner
+        run: ./tool/ci_prepare.sh web
+      - name: Build Web
+        run: flutter build web --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: techlab-academy-web
+          if-no-files-found: error
+          retention-days: 14
+          path: build/web/
+
+  linux:
+    name: Linux Desktop
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux desktop dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+      - name: Enable Linux desktop
+        run: flutter config --enable-linux-desktop
+      - name: Prepare Linux runner
+        run: ./tool/ci_prepare.sh linux
+      - name: Build Linux
+        run: flutter build linux --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: techlab-academy-linux
+          if-no-files-found: error
+          retention-days: 14
+          path: build/linux/x64/release/bundle/
+
+  windows:
+    name: Windows Desktop
+    needs: quality
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+      - name: Generate Windows runner
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP "techlab-source"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          Copy-Item pubspec.yaml, analysis_options.yaml -Destination $tmp
+          Copy-Item lib, assets -Destination $tmp -Recurse
+          if (Test-Path test) { Copy-Item test -Destination $tmp -Recurse }
+          flutter create --project-name techlab_academy --org com.victorams12 --platforms=windows .
+          Remove-Item lib, assets -Recurse -Force
+          if (Test-Path test) { Remove-Item test -Recurse -Force }
+          Copy-Item (Join-Path $tmp 'pubspec.yaml'), (Join-Path $tmp 'analysis_options.yaml') -Destination .
+          Copy-Item (Join-Path $tmp 'lib'), (Join-Path $tmp 'assets') -Destination . -Recurse
+          if (Test-Path (Join-Path $tmp 'test')) { Copy-Item (Join-Path $tmp 'test') -Destination . -Recurse }
+          flutter pub get
+      - name: Build Windows
+        run: flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: techlab-academy-windows
+          if-no-files-found: error
+          retention-days: 14
+          path: build/windows/x64/runner/Release/
+
+  apple:
+    name: macOS & unsigned iOS
+    needs: quality
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+      - name: Enable macOS desktop
+        run: flutter config --enable-macos-desktop
+      - name: Prepare Apple runners
+        run: ./tool/ci_prepare.sh macos,ios
+      - name: Build macOS
+        run: flutter build macos --release
+      - name: Build iOS without code signing
+        run: flutter build ios --release --no-codesign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: techlab-academy-macos
+          if-no-files-found: error
+          retention-days: 14
+          path: build/macos/Build/Products/Release/*.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: techlab-academy-ios-unsigned
+          if-no-files-found: error
+          retention-days: 14
+          path: build/ios/iphoneos/Runner.app
