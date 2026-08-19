@@ -1,0 +1,27 @@
+name: techlab_academy
+description: TechLab Academy — academia Flutter unificada com IT Ops, Arquitetura de Computadores, Banco de Dados, Java POO e Estruturas de Dados.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/content_manifest.json
+    - assets/data/it_ops/
+    - assets/data/architecture/
+    - assets/data/database/
+    - assets/data/java_poo/
+    - assets/data/java_ds/
