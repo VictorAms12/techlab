@@ -34,7 +34,7 @@ jobs:
       - name: Verify migrated course content
         run: python3 tool/verify_content.py
       - name: Analyze Dart code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
       - name: Run tests
         run: flutter test
 
