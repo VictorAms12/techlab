@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:masterclass_academy/data/course_repository.dart';
+import 'package:techlab_academy/data/course_repository.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
